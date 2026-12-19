@@ -39,7 +39,7 @@ fn default_true() -> bool {
 }
 
 fn default_warn_family_rss_mib() -> u64 {
-    2048
+    4096
 }
 
 fn default_warn_family_growth_pct() -> f64 {

@@ -29,7 +29,7 @@ Herramienta en Rust con dos binarios (interfaz CLI/TUI en inglés):
 ### Fase 4 — Verificación y mejoras opcionales pendientes
 - [x] Tests unitarios (`cargo test`: 11/11 OK).
 - [x] Compilación estática `musl` verificada anteriormente.
-- [ ] **Sistema de la máquina:** activar **`zram`** (o `zswap`) y **`psi=1`** en el arranque cuando estés en la oficina.
+- [x] **Sistema de la máquina:** activado **`zram`** (`zram-generator`, `7.7 GiB`, `zstd`, prioridad `100`, `vm.swappiness=100`, `vm.page-cluster=0`) y **`psi=1`** en el arranque (verificado tras reinicio).
 - [x] **Sistema de la máquina:** añadir `Xorg\.bin|sshd-session|x0vncserver|systemd-journal|systemd-logind|systemd-udevd|firewalld|NetworkManager` a `/etc/sysconfig/earlyoom` (`--avoid`) — `earlyoom` ya está `[OK]`.
 - [x] **Notificaciones de escritorio:** configurado `/usr/libexec/notification-daemon` en `~/.config/i3/config` (y `picom -b --backend xrender`), corregido envío D-Bus con `gdbus` y verificado con `joom test-notify`.
 - [ ] **Paso a modo real:** cuando confirmes que `--dry-run` no propone matar nada inesperado, pasar `joom-daemon` a modo *live* (`sudo ./target/release/joom install`).

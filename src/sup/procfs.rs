@@ -108,6 +108,15 @@ pub fn parse_swaps(content: &str) -> Vec<SwapDevice> {
 }
 
 pub fn read_processes() -> Vec<ProcessInfo> {
+    read_processes_inner(true)
+}
+
+/// Faster scan for `joom-daemon`: skips reading `/proc/<pid>/cmdline`.
+pub fn read_processes_light() -> Vec<ProcessInfo> {
+    read_processes_inner(false)
+}
+
+fn read_processes_inner(include_cmdline: bool) -> Vec<ProcessInfo> {
     let Ok(entries) = fs::read_dir("/proc") else {
         return Vec::new();
     };
@@ -120,14 +129,14 @@ pub fn read_processes() -> Vec<ProcessInfo> {
         let Ok(pid) = name_str.parse::<i32>() else {
             continue;
         };
-        if let Some(info) = read_process(&entry.path(), pid) {
+        if let Some(info) = read_process(&entry.path(), pid, include_cmdline) {
             out.push(info);
         }
     }
     out
 }
 
-fn read_process(dir: &Path, pid: i32) -> Option<ProcessInfo> {
+fn read_process(dir: &Path, pid: i32, include_cmdline: bool) -> Option<ProcessInfo> {
     let comm = fs::read_to_string(dir.join("comm"))
         .ok()?
         .trim()
@@ -154,13 +163,17 @@ fn read_process(dir: &Path, pid: i32) -> Option<ProcessInfo> {
         .ok()
         .and_then(|s| parse_stat_pgid(&s))
         .unwrap_or(pid);
-    let cmdline = fs::read(dir.join("cmdline"))
-        .ok()
-        .map(|bytes| {
-            let s = String::from_utf8_lossy(&bytes);
-            s.replace('\0', " ").trim().to_string()
-        })
-        .unwrap_or_default();
+    let cmdline = if include_cmdline {
+        fs::read(dir.join("cmdline"))
+            .ok()
+            .map(|bytes| {
+                let s = String::from_utf8_lossy(&bytes);
+                s.replace('\0', " ").trim().to_string()
+            })
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
 
     Some(ProcessInfo {
         pid,

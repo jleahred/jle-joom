@@ -1691,11 +1691,20 @@ fn draw_service_tab(frame: &mut Frame, area: ratatui::layout::Rect, app: &TuiApp
         .as_deref()
         .unwrap_or("—");
 
+    let system_active = app.report.daemon.service_active == Some(true);
+    let user_active = app.report.daemon.user_service_active == Some(true);
     let (path_span, local_bin_str) = match systemd::local_bin_dir() {
         Ok(dir) => {
             let ok = systemd::is_dir_in_path(&dir);
+            let user_installed =
+                user_active || dir.join("joom").exists() || dir.join("joom-daemon").exists();
             let span = if ok {
                 Span::styled("OK (in PATH)", Style::default().fg(Color::Green))
+            } else if system_active && !user_installed {
+                Span::styled(
+                    "not needed (system install)",
+                    Style::default().fg(Color::DarkGray),
+                )
             } else {
                 Span::styled(
                     "NOT in PATH (add it to ~/.bashrc or ~/.zshrc)",

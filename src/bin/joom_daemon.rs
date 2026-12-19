@@ -99,7 +99,13 @@ fn main() -> Result<()> {
         tick = tick.wrapping_add(1);
         let mem = procfs::read_memory_snapshot()?;
         let psi = procfs::read_psi_memory();
-        let procs = procfs::read_processes();
+
+        let avail_pct = mem.mem_available_pct();
+        let psi_some = psi.map(|p| p.some.avg10).unwrap_or(0.0);
+        let under_pressure = avail_pct <= policy.mem_term_pct
+            || avail_pct <= 35.0
+            || psi_some >= policy.psi_some_term_avg10;
+        let periodic_scan = args.once || tick == 1 || tick % 20 == 0;
 
         if args.verbose && (tick == 1 || tick % 10 == 0 || args.once) {
             let psi_str = psi
@@ -109,20 +115,11 @@ fn main() -> Result<()> {
                 "mem avail: {} / {} ({:.1}%) | swap free: {} | {}",
                 fmt_kib(mem.mem_available_kib),
                 fmt_kib(mem.mem_total_kib),
-                mem.mem_available_pct(),
+                avail_pct,
                 fmt_kib(mem.swap_free_kib),
                 psi_str
             );
         }
-
-        check_family_memory_warnings(
-            &procs,
-            policy.warn_family_rss_mib,
-            policy.warn_family_growth_pct,
-            policy.enable_notifications,
-            args.dry_run,
-            &mut warned_rss,
-        );
 
         if tick == 1 || tick % 60 == 0 {
             check_disk_space_warnings(
@@ -134,15 +131,33 @@ fn main() -> Result<()> {
             );
         }
 
-        let actions = evaluate_pressure(&policy, &mem, psi.as_ref(), &procs, self_pid);
-        for action in actions {
-            handle_action(
-                &action,
-                &procs,
-                args.dry_run,
-                policy.grace_period_ms,
-                policy.enable_notifications,
-            );
+        // Fast path: skip scanning /proc/<pid>/* when RAM and PSI are healthy.
+        if under_pressure || periodic_scan {
+            let procs = procfs::read_processes_light();
+
+            if periodic_scan {
+                check_family_memory_warnings(
+                    &procs,
+                    policy.warn_family_rss_mib,
+                    policy.warn_family_growth_pct,
+                    policy.enable_notifications,
+                    args.dry_run,
+                    &mut warned_rss,
+                );
+            }
+
+            if under_pressure {
+                let actions = evaluate_pressure(&policy, &mem, psi.as_ref(), &procs, self_pid);
+                for action in actions {
+                    handle_action(
+                        &action,
+                        &procs,
+                        args.dry_run,
+                        policy.grace_period_ms,
+                        policy.enable_notifications,
+                    );
+                }
+            }
         }
 
         if args.once {
