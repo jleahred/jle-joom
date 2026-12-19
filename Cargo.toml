@@ -1,0 +1,26 @@
+[package]
+name = "jle-oom"
+version = "0.1.18"
+edition = "2024"
+description = "Memory pressure guard daemon, diagnostics CLI and TUI for Linux"
+
+[lib]
+name = "jle_oom"
+path = "src/lib.rs"
+
+[[bin]]
+name = "joom"
+path = "src/bin/joom.rs"
+
+[[bin]]
+name = "joom-daemon"
+path = "src/bin/joom_daemon.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+crossterm = "0.29"
+libc = "0.2"
+ratatui = "0.29"
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
