@@ -290,33 +290,37 @@ pub fn evaluate_pressure(
         .or_else(|| families.first());
 
     if let Some(fam) = target {
-        let signal = if low_mem_kill {
-            SignalKind::Kill
-        } else {
-            SignalKind::Term
-        };
-        let reason = if low_mem_term {
-            KillReason::LowMemory {
-                avail_pct_x10: (avail_pct * 10.0) as u32,
-            }
-        } else {
-            KillReason::HighPsi {
-                some_avg10_x10: (psi_some * 10.0) as u32,
-            }
-        };
-        actions.push(KillAction {
-            signal,
-            family: fam.name.clone(),
-            pgids: fam.pgids.clone(),
-            pids: fam
-                .pids
-                .iter()
-                .copied()
-                .filter(|&p| p > 1 && p != self_pid)
-                .collect(),
-            total_rss_kib: fam.total_rss_kib,
-            reason,
-        });
+        let largest_proc = processes
+            .iter()
+            .filter(|p| p.comm == fam.name && p.pid > 1 && p.pid != self_pid)
+            .max_by_key(|p| p.rss_kib);
+
+        if let Some(proc) = largest_proc {
+            let signal = if low_mem_kill {
+                SignalKind::Kill
+            } else {
+                SignalKind::Term
+            };
+            let reason = if low_mem_term {
+                KillReason::LowMemory {
+                    avail_pct_x10: (avail_pct * 10.0) as u32,
+                }
+            } else {
+                KillReason::HighPsi {
+                    some_avg10_x10: (psi_some * 10.0) as u32,
+                }
+            };
+            actions.push(KillAction {
+                signal,
+                family: fam.name.clone(),
+                // Target only this single PID so sibling processes (e.g. another `agy`
+                // instance) or others sharing the same PGID are spared.
+                pgids: Vec::new(),
+                pids: vec![proc.pid],
+                total_rss_kib: proc.rss_kib,
+                reason,
+            });
+        }
     }
 
     actions
@@ -410,5 +414,40 @@ mod tests {
         let actions = evaluate_pressure(&policy, &mem, None, &leaking_x, 9999);
         assert_eq!(actions.len(), 1);
         assert_eq!(actions[0].family, "Xorg.bin");
+    }
+
+    #[test]
+    fn pressure_targets_only_largest_pid_in_family() {
+        let policy = Policy::default();
+        let mem = MemorySnapshot {
+            mem_total_kib: 16 * 1024 * 1024,
+            mem_available_kib: 8 * 1024 * 1024, // 50% (not low memory)
+            ..Default::default()
+        };
+        let psi = PsiSnapshot {
+            some: crate::domain::memory::PsiWindow {
+                avg10: 25.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let procs = vec![
+            proc_entry(101, 101, "agy", 300),
+            proc_entry(202, 202, "agy", 6000),
+        ];
+
+        let actions = evaluate_pressure(&policy, &mem, Some(&psi), &procs, 9999);
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0].family, "agy");
+        assert_eq!(actions[0].pids, vec![202]);
+        assert!(actions[0].pgids.is_empty());
+        assert_eq!(actions[0].total_rss_kib, 6000 * 1024);
+        assert_eq!(actions[0].signal, SignalKind::Term);
+        assert_eq!(
+            actions[0].reason,
+            KillReason::HighPsi {
+                some_avg10_x10: 250
+            }
+        );
     }
 }

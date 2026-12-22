@@ -1,6 +1,6 @@
 [package]
 name = "jle-oom"
-version = "0.1.22"
+version = "0.2.0"
 edition = "2024"
 description = "Memory pressure guard daemon, diagnostics CLI and TUI for Linux"
 

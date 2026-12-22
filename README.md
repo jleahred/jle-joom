@@ -152,3 +152,11 @@ src/
 ```
 
 Consulta [PLAN.md](PLAN.md) para ver el roadmap y los siguientes pasos opcionales.
+
+---
+
+## Cambios
+
+### `0.2.0`
+- En situaciones de **baja memoria (`LowMemory`)** o **alta presión PSI (`HighPsi`)**, `joom-daemon` ahora actúa **solo sobre el proceso (`PID`) que más RSS consume** dentro de la familia elegida (y sin señalar a todo el grupo `PGID`), evitando cerrar otras instancias sanas de la misma familia (por ejemplo, una segunda sesión de `agy` en otro VS Code).
+- La detección de **tormenta de procesos (`ProcessStorm`)** mantiene la acción sobre toda la familia.
